@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ORDER LENS | 受注依頼メール生成</title>
+<style>
+  :root{
+    --bg1:#ffffff; --bg2:#f4f6fb; --bg3:#eef1f8;
+    --accent:#3b82f6; --accent2:#8b5cf6;
+    --card:#ffffff;
+    --card-border:rgba(30,42,94,0.12);
+    --text:#1e2540; --text-dim:#6b7394;
+    --danger:#ef4444;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;
+    background:linear-gradient(180deg, var(--bg1), var(--bg2) 60%, var(--bg3) 100%);
+    background-attachment:fixed;
+    color:var(--text);
+    min-height:100vh;
+  }
+  .app{ max-width:1100px; margin:0 auto; padding:18px 16px 60px; }
+  header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px;}
+  .logo{ font-size:20px; font-weight:700; letter-spacing:0.5px; }
+  .logo span{ background:linear-gradient(90deg,var(--accent),var(--accent2)); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .subtitle{ font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .header-actions{ display:flex; gap:8px; }
+  button{ font-family:inherit; cursor:pointer; border:none; }
+  .btn{
+    background:var(--card); border:1px solid var(--card-border); color:var(--text);
+    padding:9px 14px; border-radius:10px; font-size:13px; transition:all .15s;
+  }
+  .btn:hover{ background:#f0f2f8; }
+  .btn-primary{
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; font-weight:600;
+  }
+  .btn-primary:hover{ filter:brightness(1.1); }
+  .btn-danger{ background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); color:#fca5a5; }
+  .btn-sm{ padding:6px 10px; font-size:12px; border-radius:8px; }
+  .layout{ display:grid; grid-template-columns:230px 1fr; gap:16px; }
+  @media (max-width:760px){ .layout{ grid-template-columns:1fr; } .sidebar{ order:1; } .content{ order:2; } }
+
+  .sidebar{
+    background:var(--card); border:1px solid var(--card-border); border-radius:16px; padding:12px;
+    height:fit-content; box-shadow:0 2px 12px rgba(30,42,94,0.05);
+  }
+  .sidebar h3{ font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--text-dim); margin:4px 6px 10px;}
+  .media-item{
+    display:flex; align-items:center; gap:6px;
+    padding:10px 10px; border-radius:10px; margin-bottom:4px; cursor:pointer; font-size:14px;
+    border:1px solid transparent;
+  }
+  .media-item:hover{ background:#f0f2f8; }
+  .media-item.active{ background:rgba(59,130,246,0.1); border-color:rgba(59,130,246,0.4); }
+  .media-item .name{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  .drag-handle{
+    cursor:grab; color:var(--text-dim); font-size:14px; line-height:1; padding:2px 2px;
+    touch-action:none; user-select:none; flex-shrink:0;
+  }
+  .drag-handle:active{ cursor:grabbing; }
+  .media-item.dragging{ opacity:0.5; background:#e6ebfa; }
+  .media-item.drag-over{ border-top:2px solid var(--accent); }
+  .add-media-btn{ width:100%; margin-top:8px; }
+
+  .content{ background:var(--card); border:1px solid var(--card-border); border-radius:16px; padding:18px; min-height:400px; box-shadow:0 2px 12px rgba(30,42,94,0.05); }
+  .empty-state{ text-align:center; color:var(--text-dim); padding:60px 20px; font-size:14px; }
+
+  .panel-title{ font-size:16px; font-weight:700; margin:0 0 4px; }
+  .panel-sub{ font-size:12px; color:var(--text-dim); margin:0 0 16px; }
+
+  label{ display:block; font-size:12px; color:var(--text-dim); margin:14px 0 6px; }
+  label:first-of-type{ margin-top:0; }
+  input[type=text], input[type=date], textarea, select{
+    width:100%; background:#f7f9fc; border:1px solid var(--card-border); color:var(--text);
+    padding:10px 12px; border-radius:10px; font-size:14px; font-family:inherit;
+  }
+  input:focus, textarea:focus, select:focus{ outline:none; border-color:var(--accent); }
+  textarea{ resize:vertical; min-height:90px; line-height:1.6; }
+
+  /* 必須項目が未入力のとき赤枠 */
+  input.required-empty, textarea.required-empty, select.required-empty{
+    border-color:#ef4444; background:#fef2f2;
+    box-shadow:0 0 0 2px rgba(239,68,68,0.12);
+  }
+  /* ラベル行(必須トグル付き) */
+  .field-label{ display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-dim); margin:14px 0 6px; }
+  .field-label:first-child{ margin-top:0; }
+  .req-toggle{
+    font-size:10px; line-height:1; padding:2px 7px; border-radius:20px; cursor:pointer;
+    border:1px solid var(--card-border); background:#f0f2f8; color:var(--text-dim);
+    user-select:none; white-space:nowrap;
+  }
+  .req-toggle.on{ background:#fee2e2; border-color:#ef4444; color:#dc2626; font-weight:600; }
+  .req-badge{ color:#ef4444; font-weight:700; }
+  .tmpl-textarea{ min-height:180px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; }
+  .hint{ font-size:11px; color:var(--text-dim); margin-top:6px; line-height:1.6;}
+  .hint code{ background:#eceffa; padding:1px 5px; border-radius:4px; }
+
+  .placeholder-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .ptag{ font-size:11px; background:rgba(139,92,246,0.1); border:1px solid rgba(139,92,246,0.35); color:#7c3aed; padding:3px 8px; border-radius:20px; }
+
+  .row{ display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  .row > *{ flex:1; }
+
+  .output-box{
+    background:#f7f9fc; border:1px solid var(--card-border); border-radius:10px; padding:14px;
+    white-space:pre-wrap; font-size:14px; line-height:1.8; min-height:120px; margin-top:10px;
+  }
+  .output-actions{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+
+  /* 常時見えるコピー固定バー */
+  .copy-bar{
+    position:fixed; left:0; right:0; bottom:0; z-index:40;
+    display:flex; gap:10px; justify-content:center;
+    padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,0.92);
+    backdrop-filter:blur(8px);
+    border-top:1px solid var(--card-border);
+    box-shadow:0 -4px 20px rgba(30,42,94,0.08);
+  }
+  .copy-bar .btn{ max-width:280px; flex:1; padding:12px 14px; font-size:14px; }
+  /* 固定バーの高さ分、下に余白を確保 */
+  .app.has-copy-bar{ padding-bottom:96px; }
+
+  .toast{
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(20px);
+    background:#1e2540; border:1px solid rgba(59,130,246,0.5); color:#ffffff;
+    padding:10px 18px; border-radius:12px; font-size:13px; opacity:0; pointer-events:none;
+    transition:all .25s; z-index:50; box-shadow:0 8px 24px rgba(0,0,0,0.4);
+  }
+  .toast.show{ opacity:1; transform:translateX(-50%) translateY(0); }
+
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,0.55); display:none; align-items:center; justify-content:center;
+    z-index:100; padding:20px;
+  }
+  .modal-overlay.show{ display:flex; }
+  .modal{ background:#ffffff; border:1px solid var(--card-border); border-radius:16px; padding:22px; max-width:380px; width:100%; box-shadow:0 12px 40px rgba(30,42,94,0.18); }
+  .modal h3{ margin:0 0 14px; font-size:15px; }
+  .modal .row{ margin-top:18px; }
+
+  .fill-panes{ display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:16px; align-items:start; }
+  @media (max-width:860px){ .fill-panes{ grid-template-columns:1fr; } }
+  .pane{ min-width:0; }
+  .pane-head{ font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--text-dim); margin:0 0 10px; }
+  .pane-right{
+    position:sticky; top:12px;
+    max-height:calc(100vh - 120px); overflow:auto;
+    background:#f7f9fc; border:1px solid var(--card-border); border-radius:12px; padding:14px;
+  }
+  .output-box.mail{ background:transparent; border:none; padding:0; margin-top:0; }
+
+  .top-actions-mobile{ display:none; }
+  @media (max-width:760px){
+    .media-select-mobile{ display:block; margin-bottom:10px; }
+  }
+  .media-select-mobile{ display:none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="logo">ORDER <span>LENS</span></div>
+      <div class="subtitle">受注依頼メール生成ツール</div>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-sm" id="exportBtn">書き出し</button>
+      <button class="btn btn-sm" id="importBtn">読み込み</button>
+      <input type="file" id="importFile" accept="application/json" style="display:none;">
+    </div>
+  </header>
+
+  <select class="media-select-mobile" id="mediaSelectMobile"></select>
+
+  <div class="layout">
+    <div class="sidebar">
+      <h3>媒体一覧</h3>
+      <div id="mediaList"></div>
+      <button class="btn add-media-btn" id="addMediaBtn">＋ 媒体を追加</button>
+    </div>
+
+    <div class="content" id="content">
+      <div class="empty-state">左の「＋ 媒体を追加」から、媒体ごとのメールテンプレートを登録してください。</div>
+    </div>
+  </div>
+</div>
+
+<div class="copy-bar" id="copyBar" style="display:none;">
+  <button class="btn btn-primary" id="copyBtn">メール文面をコピー</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal">
+    <h3>この媒体テンプレートを削除しますか?</h3>
+    <p class="hint" style="margin:0;">この操作は取り消せません。</p>
+    <div class="row">
+      <button class="btn" id="cancelDelete">キャンセル</button>
+      <button class="btn btn-danger" id="confirmDelete">削除する</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var STORAGE_KEY = 'order_lens_media_v1';
+  var state = { media: [], activeId: null, mode: 'fill', pendingDeleteId: null };
+
+  var SIGNATURE =
+'_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/\n' +
+'クラウドキャリア株式会社\n' +
+'杉本　匠／Takumi Sugimoto\n' +
+'Mail：t.sugimoto@cloud-career.co.jp\n' +
+'TEL：080-3594-8990\n' +
+'〒550-0013\n' +
+'大阪府大阪市西区新町1-5-7 四ツ橋ビルディング2F\n' +
+'TEL：06-7166-4580\n' +
+'FAX：06-6539-0155\n' +
+'http://cloud-career.co.jp/\n' +
+'_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/_/';
+
+  var DODA_DIRECT_TMPL =
+'【dodaダイレクト】\n' +
+'\n' +
+'\n' +
+'※実績照会・値引き申請の対応\n' +
+'※jinjerサインの申込書の添付、PROがある場合は秘密保持契約書の添付お願いします。\n' +
+' \n' +
+'＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'以下記入お願い致します。(全て必須)\n' +
+' \n' +
+' \n' +
+'■会社情報\n' +
+'□社　名・・・{社名}\n' +
+'□住　所・・・{住所}\n' +
+'□電話番号・・・{電話番号}\n' +
+'□Ｈ　Ｐ・・・{HP}\n' +
+'※似たような社名での間違い受注を防ぐために、ＨＰが無い場合は代表取締役の名前記載\n' +
+' \n' +
+' \n' +
+' \n' +
+'■媒体・受注情報\n' +
+'□媒体／doda ダイレクト\n' +
+'□期間・通数／{期間通数}\n' +
+'□金額(パーソル上の受注金額)／　{受注金額}円\n' +
+'□キャンペーン名／{キャンペーン名}\n' +
+'□募集職種／{募集職種}\n' +
+'□運用開始日／{運用開始日}\n' +
+'※運用開始日は一度設定したら原則変更不可、●月●日～という記載(万が一変更する場合は開始3日前には教えてほしいです)\n' +
+'※【注意】原稿とダイレクトセットプラン×Dodaの原稿をもとにダイレクト原稿を作成する場合、同日開始は難しいです！\n' +
+' \n' +
+' \n' +
+'■応募通知に関して(複数ある場合は全て記載)\n' +
+'□応募通知アドレス／{応募通知アドレス}\n' +
+'□応募通知氏名／{応募通知氏名}\n' +
+'□応募通知カナ／{応募通知カナ}\n' +
+' \n' +
+'■RPOについて\n' +
+'□プラン(シンプル／ベーシック／プレミア／なし)：{RPOプラン}\n' +
+' \n' +
+' \n' +
+'※RPO依頼は別FMTあり。依頼お願いします！\n' +
+'※ID・パス回収は迅速にお願いいします。(アシスト登録→お客様へ通知→パスワード設定→営業が回収)\n' +
+' \n' +
+' \n' +
+' \n' +
+' \n' +
+SIGNATURE;
+
+  var EN_TENSHOKU_TMPL =
+'【エン転職】\n' +
+'※こちらのメールに合わせてjinjerサインの申込書添付をお願いします。\n' +
+'お疲れ様です。\n' +
+'エン転職の受注をお願い致します。\n' +
+'□社名：{社名}\n' +
+'□媒体：エン転職\n' +
+'□プラン・週数：{プラン週数}\n' +
+'□キャンペーン名：{キャンペーン名}\n' +
+'□キャンペーン価格：{キャンペーン価格}\n' +
+'□掲載エリア：{掲載エリア}\n' +
+'□備考　(あれば記載)：{備考}\n' +
+'※チケット消化の場合は、プラン・週数欄などに「●チケットめ消化」と記載ください。\n' +
+'＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'以下ご確認ください。\n' +
+'※取材の空きはチャットワークに毎日届きますのでご確認ください。\n' +
+'※新規取材・リメイク取材の判断は重要です。\n' +
+'　取材変更となった場合、更に日数がかかりますので、判断できない場合はデイリーさんへ相談してください。\n' +
+'※お客様対応：準備していただくようお願いします。\n' +
+'・画像\n' +
+'・動画（必須）\n' +
+'・口コミ投稿（必須）\n' +
+'※今後の流れ\n' +
+'① 添付資料を窓口へ送付\n' +
+'② 取材者が決定したら担当より連絡がきます\n' +
+'③ セルフ以外は、お客様と取材担当者でやりとり→校了まで対応してくれます\n' +
+'④ 入稿日は　月曜掲載…木曜15:00／木曜掲載…火曜15:00\n' +
+SIGNATURE;
+
+  var DODA_SET_TMPL =
+'※実績照会・あれば値引き申請をお願いします。\n' +
+'※①申込書、②PROがある場合は「秘密保持契約書」、③参考媒体の原稿　を添付\n' +
+'\n' +
+'\n' +
+'【受注登録】\n' +
+'\n' +
+'＝＝＝＝＝会社情報＝＝＝＝＝\n' +
+'□社　名・・・{社名}\n' +
+'□住　所・・・{住所}\n' +
+'□電話番号・・・{電話番号}\n' +
+'□Ｈ　Ｐ・・・{HP}\n' +
+'※似たような社名での間違い受注を防ぐために、ＨＰが無い場合は代表取締役の名前記載\n' +
+'\n' +
+'\n' +
+'＝＝＝＝＝受注内容＝＝＝＝＝\n' +
+'\n' +
+'【注意！】doda原稿とダイレクトのセットプランで、dodaの原稿をもとにダイレクト原稿を作成する場合、【同日開始は難しい】です！\n' +
+'校了済原稿（お客様が最終OK出した原稿）をもとにダイレクトを制作します。\n' +
+'校了済原稿ができた当日or翌日からダイレクトの原稿を作り始めますので、どうしても間に合せたい期日がある場合は、ご相談ください。\n' +
+'\n' +
+'■doda Recruiters\n' +
+'□期間・通数／{Rec期間通数}\n' +
+'□金額(パーソル上の受注金額)／　{Rec金額}円\n' +
+'□キャンペーン名／{Recキャンペーン名}\n' +
+'□運用開始日／{Rec運用開始日}\n' +
+'□募集職種／{Rec募集職種}\n' +
+'\n' +
+'□RPOプラン(シンプル／ベーシック／プレミア／なし) ／{RPOプラン}\n' +
+'\n' +
+'　※運用開始日は一度設定したら原則変更不可、●月●日～という記載(万が一変更する場合は開始3日前には教えてほしいです)\n' +
+'\n' +
+' \n' +
+'\n' +
+'■doda\n' +
+'\n' +
+'□タイプ・週数／{dodaタイプ週数}\n' +
+'□金額(パーソ上の受注金額)／{doda金額}円\n' +
+'□キャンペーン名／{dodaキャンペーン名}\n' +
+'□DM通数／{dodaDM通数}\n' +
+'□掲載開始日／{doda掲載開始日}\n' +
+'□DM配信日／{dodaDM配信日}\n' +
+'□募集職種／{doda募集職種}\n' +
+'\n' +
+'■応募通知に関して(複数ある場合は全て記載)\n' +
+'□応募通知アドレス／{応募通知アドレス}\n' +
+'□応募通知氏名／{応募通知氏名}\n' +
+'\n' +
+'【取材・制作依頼】\n' +
+'\n' +
+'＝＝＝＝＝スカウトID＝＝＝＝\n' +
+'□スカウト検索ID／{スカウト検索ID}\n' +
+'\n' +
+'＝＝＝＝＝doda原稿取材・制作について＝＝＝＝＝\n' +
+'□取材／　{取材有無}\n' +
+'□取材方法／{取材方法}\n' +
+'※訪問は受注金額100万以上、WEB取材・訪問撮影も可○\n' +
+'□カメラマン：住所と最寄り駅(訪問の場合のみ記載)／{カメラマン住所最寄駅}\n' +
+'□取材希望日時（第1希望）{取材希望日時1}\n' +
+'□取材希望日時（第2希望）／{取材希望日時2}\n' +
+'□取材担当者名／{取材担当者名}\n' +
+'□取材・原稿確認の連絡先電話番号／{取材連絡先電話番号}\n' +
+'\n' +
+'※希望日時は具体的に●日の午後、午前、●時～●時など具体的にもらえると有難いです！\n' +
+'※空き枠チェックは→dodaパートナーの取材依頼残枠数からチェックお願いします。\n' +
+'\n' +
+'-------------------------------\n' +
+'\n' +
+'■募集職種・・・{制作募集職種}\n' +
+'■原稿本数・・・{原稿本数}\n' +
+'■画像・・・{画像}\n' +
+'※フォルダのパスを記入するか、こちらのメールに名前をつけて添付して共有下さい。(発注プランの枚数抜け漏れなく)\n' +
+'※HPから取る場合も営業さんで添付お願い致します。\n' +
+'※フリー素材もOK、差し替えの場合は各自制作担当へ改めてご報告お願いします。\n' +
+'■Eタイプピックアップページの場合・・・{Eタイプ}\n' +
+'■募集背景・・・{募集背景}\n' +
+'■原稿に打ち出すポイント・・・{打ち出すポイント}\n' +
+'■欲しいターゲット・・・{欲しいターゲット}\n' +
+'\n' +
+'＜制作さんに伝えたい事があれば下記へ！＞\n' +
+'・希望職種コード1…{希望職種コード1}\n' +
+'・希望職種コード2…{希望職種コード2}\n' +
+'\n' +
+'\n' +
+'＜備考　制作や取材で何かあれば＞\n' +
+'{備考}\n' +
+'\n' +
+'＝＝＝＝＝ダイレクトRPO(求人ページ作成・配信)が入る場合＝＝＝＝＝\n' +
+'\n' +
+'※ID・パス回収は迅速にお願いいします。(アシスト登録→お客様へ通知→パスワード設定→営業が回収)\n' +
+'※RPO依頼は別FMTあり。依頼お願いします！\n' +
+SIGNATURE;
+
+  var DODA_TMPL =
+'各位\n' +
+'\n' +
+'依頼の前にチェック！！\n' +
+'※値引き申請・実績照会は済みですか？(おりてないと登録できません)\n' +
+'※jinjerサインの申込書添付お願いします。\n' +
+'イレギュラーで先に依頼が必要な場合はＭＧＲ相談のうえ可とします。\n' +
+'※下記入力項目は全て受注登録・取材に必要なので必ず全て記載ください。(無しならその旨記載)\n' +
+'\n' +
+'受注登録は特別な申し出がない限りはすぐに登録作業を行います。\n' +
+'15時までの受注登録＆制作発注で当日の受付となりますので余裕をもった依頼を心がけ下さい。\n' +
+'\n' +
+'＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'■会社情報\n' +
+'□社　名・・・{社名}\n' +
+'□住　所・・・{住所}\n' +
+'□電話番号・・・{電話番号}\n' +
+'□Ｈ　Ｐ・・・{HP}\n' +
+'※似たような社名での間違い受注を防ぐために、ＨＰが無い場合は代表取締役の名前記載\n' +
+'\n' +
+'\n' +
+'■媒体・受注情報\n' +
+'□媒体／doda\n' +
+'□タイプ／　{タイプ}\n' +
+'□週数／{週数}\n' +
+'□金額(パーソル上の受注金額)／　{受注金額}円\n' +
+'□原稿制作ID／{原稿制作ID}\n' +
+'□キャンペーン名／{キャンペーン名}\n' +
+'※それぞれキャンペーン適用や特別値引きの場合はその旨も詳細記載\n' +
+'\n' +
+'□掲載開始日／　{掲載開始日}\n' +
+'□DM配信日／{DM配信日}\n' +
+'※DMは回数ごとに配信日を記入下さい(●月●日という表記)\n' +
+'※登録した掲載日は原則営業管理、変更になる場合はご連絡ください(変更の場合は前日までにお声がけください)\n' +
+'\n' +
+'\n' +
+'□応募受付アドレス／{応募受付アドレス}\n' +
+'□応募者受付氏名／{応募者受付氏名}\n' +
+'□応募者受付カナ／{応募者受付カナ}\n' +
+'※前回と同様はすみません、不可です。記入お願いします。\n' +
+'\n' +
+'\n' +
+'＝＝＝スカウト(DM)配信対象について＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'\n' +
+'スカウト検索ID：{スカウト検索ID}\n' +
+'※原則IDをいただく形に変更しています。\n' +
+'\n' +
+'＝＝＝取材について＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'\n' +
+'・取材有無／{取材有無}\n' +
+'・取材方法(訪問・WEB)／{取材方法}\n' +
+'※訪問は受注金額100万以上、WEB取材・訪問撮影も可○\n' +
+'・住所と最寄り駅(訪問の場合のみ記載)／{取材住所最寄駅}\n' +
+'・取材希望日時（第1希望）{取材希望日時1}\n' +
+'・取材希望日時（第2希望）　{取材希望日時2}\n' +
+'・取材希望日時（第3希望）{取材希望日時3}\n' +
+'・取材担当者名／{取材担当者名}\n' +
+'※↑採用担当と異なる場合はその方の連絡先と役職も記載\n' +
+'※希望日時は具体的に●日の午後、午前、●時～●時など具体的にもらえると有難いです！\n' +
+'　※空き枠チェックは→dodaパートナーの取材依頼残枠数からチェックお願いします。\n' +
+'\n' +
+'\n' +
+'＜制作さんに伝えたい事があれば下記へ！＞\n' +
+'・希望職種コード1…{希望職種コード1}\n' +
+'・希望職種コード2…{希望職種コード2}\n' +
+'\n' +
+'\n' +
+'＝＝＝原稿内容について＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'こちらも全て記載必須です。\n' +
+'\n' +
+'・今回の募集職種・・・{募集職種}\n' +
+'・原稿本数・・・{原稿本数}\n' +
+'・画像・・・{画像}\n' +
+'※フォルダのパスを記入するか、こちらのメールに名前をつけて添付して共有下さい。(発注プランの枚数抜け漏れなく)\n' +
+'※HPから取る場合も営業さんで添付お願い致します。\n' +
+'※差し替えの場合は各自制作担当へ改めてご報告お願いします。\n' +
+'\n' +
+'・募集背景・・{募集背景}\n' +
+'・原稿に打ち出すポイント・・・{打ち出すポイント}\n' +
+'・欲しいターゲット・・・{欲しいターゲット}\n' +
+'・他媒体情報(あればメールへPDF添付　×URLはNGです。){他媒体情報}\n' +
+'\n' +
+'＝＝＝備考＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'{備考}\n' +
+'\n' +
+'以上、どうぞ宜しくお願い致します。\n' +
+SIGNATURE;
+
+  var MYNAVI_TMPL =
+'「マイナビ転職」\n' +
+'※受注登録は特別な申し出がない限りはすぐに登録作業を行います。\n' +
+'※コチラの書類はメール添付⇒申込書、他媒体原稿\n' +
+'■会社情報\n' +
+'□社　名・・・　{社名}\n' +
+'□社名フリガナ・・・{社名フリガナ}\n' +
+'□本社住所（登記）・・・　{本社住所}\n' +
+'□Ｈ　Ｐ・・・{HP}\n' +
+'□代表者名・・・{代表者名}\n' +
+'※代表者名はマイナビ転職からお客様へ確認が入る可能性があります。\n' +
+'■媒体・受注情報\n' +
+'□媒体・・・マイナビ転職\n' +
+'□プラン・週数・・・{プラン週数}\n' +
+'□受注金額・・・{受注金額}円\n' +
+'□キャンペーン名…{キャンペーン名}\n' +
+'□媒体社への値引き申請の有無・・・　{値引き申請有無}\n' +
+'□値引きの場合の詳細・・・{値引き詳細}\n' +
+'↓ネオキャリさんに値引きを依頼した場合は下記を貼り付けをお願いします↓\n' +
+'（例）\n' +
+'□掲載日・・　{掲載日}\n' +
+'※まだ掲載日が未定で先に原稿制作のために受注の場合は目安だけでも記載(これがないと受注できませんので)　その際の掲載日程変更などは個人で管理して下さい。\n' +
+'■応募受付アドレス・・・　{応募受付アドレス}\n' +
+'■応募者受付氏名（フルネーム）・・・{応募者受付氏名}\n' +
+'■応募者受付氏名フリガナ（フルネーム）・・・　{応募者受付カナ}\n' +
+'■必ず連絡がとれる電話番号・・・{連絡先電話番号}\n' +
+'※初回は応募管理画面の開通のため、マイナビより連絡が入ります。その際の連絡先を記載ください。\n' +
+'　一度申請すると、電話番号変更はとても大変です！！！！！（お客様から社判・書面もらう的な）気を付けてください！\n' +
+'　　　（例／事務さんが営業連絡だと思って繋いでくれない/忙しくて会社にはいない/などは開通できません。\n' +
+'※次回同様はＮＧでお願いします\n' +
+'■取材について\n' +
+'※候補日は必ず第二希望日までお願いします※\n' +
+'・取材有無／　{取材有無}\n' +
+'・取材希望日時（第1希望）／　{取材希望日時1}\n' +
+'・取材希望日時（第2希望）／　{取材希望日時2}\n' +
+'・取材担当者名／{取材担当者名}\n' +
+'・取材担当者カナ／{取材担当者カナ}\n' +
+'・取材同行／{取材同行}\n' +
+'・募集職種／{募集職種}\n' +
+'・雇用形態／{雇用形態}\n' +
+'・募集エリア（エリア版のみ）／{募集エリア}\n' +
+'・ターゲット（性別や学歴など事前情報）／{ターゲット}\n' +
+'・打ち出したいポイント／{打ち出すポイント}\n' +
+'\n' +
+'\n' +
+'■制作のみ（取材なし）の場合\n' +
+'※他媒体で掲載した原稿を2本つけて送ってください。\n' +
+'その資料がないと依頼ができません。\n' +
+'■画像について\n' +
+'MT-S、MT-Aの場合、撮影も可能　※だたし別途金額発生する可能性があり（ネオキャリアさん確認）\n' +
+'・写真撮影／{写真撮影}\n' +
+'・撮影住所／{撮影住所}\n' +
+'・開始時間／{撮影開始時間}\n' +
+'■備考\n' +
+'{備考}\n' +
+'\n' +
+'以上、どうぞ宜しくお願い致します。\n' +
+SIGNATURE;
+
+  var INDEED_TMPL =
+'「indeed」\n' +
+'お疲れ様です。\n' +
+'\n' +
+'新規Indeed企業審査・原稿制作をお願い致します。\n' +
+'添付のエクセルを全て入力してメールへ添付、送信。\n' +
+'\n' +
+'※jinjerサイン申込書をこちらのメールに添付。\n' +
+'\n' +
+'■原稿の情報について\n' +
+'※参考原稿のURLもしくは資料を添付\n' +
+'\n' +
+'・企業名：{企業名}\n' +
+'・企業HP：{企業HP}\n' +
+'・応募受付メールアドレス：{応募受付アドレス}\n' +
+'・応募受付電話番号：{応募受付電話番号}\n' +
+'・原稿本数：合計{原稿本数}本\n' +
+'・原稿作成についての備考欄（各原稿ごとに違いなどあれば）：{原稿備考}\n' +
+'・チャージ金額：　{チャージ金額}円\n' +
+'・掲載期間：{掲載期間}\n' +
+'\n' +
+'* ●ヶ月間　だけ書かずに、●/●～●/●　と記載お願いします！\n' +
+'企業審査とアカウントのみ作ってください\n' +
+SIGNATURE;
+
+  var FREEJOB_TMPL =
+'各位\n' +
+'\n' +
+'◇参考求人：　{参考求人}\n' +
+'※ない場合は、回収次第、サポート全体宛てに参考求人をつけて依頼をお願いします！！！\n' +
+'\n' +
+'（FJは画像８枚必要です！なければフリー素材で代用となります！）\n' +
+'\n' +
+'\n' +
+'◇※プラン\n' +
+'[[プラン|レギュラープラン（6ヶ月）49,800\u30fb249,000円/レギュラープラン（6ヶ月）44,800\u30fb224,000円/レギュラープラン（6ヶ月）39,800\u30fb199,000円/レギュラープラン（6ヶ月）34,800\u30fb174,000円/レギュラープラン（6ヶ月）29,800\u30fb149,000円/アドバンスプラン（12ヶ月）49,800\u30fb547,800円/アドバンスプラン（12ヶ月）44,800\u30fb492,800円/アドバンスプラン（12ヶ月）39,800\u30fb437,800円/アドバンスプラン（12ヶ月）34,800\u30fb382,800円/アドバンスプラン（12ヶ月）29,800\u30fb327,800円/アルバイトプラン（6ヶ月）49,800\u30fb249,000円/アルバイトプラン（6ヶ月）44,800\u30fb224,000円/アルバイトプラン（6ヶ月）39,800\u30fb199,000円/アルバイトプラン（6ヶ月）34,800\u30fb174,000円/アルバイトプラン（6ヶ月）29,800\u30fb149,000円]]\n' +
+'\n' +
+'◇※お支払方法(初回)\n' +
+'[[お支払方法初回|月払い/一括払い]]\n' +
+'\n' +
+'◇※初期費用\n' +
+'{初期費用}（0～100000円）\n' +
+'\n' +
+'◇サイト生成日：　{サイト生成日}　※平日開始を推奨\n' +
+'\n' +
+'◇支払い方法\n' +
+'[[支払い方法|クレジットカード/口座引き落とし/請求書発行]]\n' +
+'\n' +
+'◇請求書発行の場合\n' +
+'[[請求書区分|一括（サポ　三枝アドレスへ登録）/月払い（※イレギュラーの場合、メール申請／サポ　矢野アドレスへ、一括で登録）]]\n' +
+'\n' +
+'\n' +
+'◇訪問の場合、お客様記載済みの御申込書の到着先\n' +
+'[[申込書到着先|キャリア宛/FJ直送]]\n' +
+'\n' +
+'\n' +
+'----------------------------------------------------------------------------\n' +
+'\n' +
+'＜企業情報＞\n' +
+'◇※会社名：{会社名}\n' +
+'◇※会社名（フリガナ）：{会社名フリガナ}\n' +
+'◇※会社電話番号：　{会社電話番号}\n' +
+'◇※会社代表者名（姓）：　{代表者姓}      （名）：　{代表者名}\n' +
+'◇※会社代表者名（セイ）：　{代表者セイ}           （メイ）：　{代表者メイ}\n' +
+'◇※会社代表者様肩書き：　{代表者肩書き}\n' +
+'◇※会社住所：{会社住所}\n' +
+'\n' +
+'◇※申込者名(姓)  ：{申込者姓}    （名）：{申込者名}\n' +
+'◇※申込者名(セイ) ：{申込者セイ}   （メイ）：{申込者メイ}\n' +
+'◇※申込者携帯電話番号：　{申込者電話番号}（会社電話番号でもＯＫ）\n' +
+'◇※申込者メールアドレス：　{申込者アドレス}\n' +
+'\n' +
+'◇会社ホームページURL（あれば）：　{会社HP}\n' +
+'◇営業メモ（あれば）{営業メモ}\n' +
+'\n' +
+'◇※開始通知について　(請求書案件の場合は必ず【メールのみ】を選択おねがいします)\n' +
+'[[開始通知|メールのみ/メール＋書面]]\n' +
+'\n' +
+'\n' +
+'----------------------------------------------------------------------------\n' +
+'＜原稿について＞\n' +
+'\n' +
+'▽※募集職種：　{募集職種}\n' +
+'\n' +
+'▽※アドバンスの場合は、3原稿の違いを記載してください。\n' +
+'　①{アドバンス原稿1}\n' +
+'　②{アドバンス原稿2}\n' +
+'　③{アドバンス原稿3}\n' +
+'\n' +
+'▽ほしいターゲット層：\n' +
+'{ターゲット}\n' +
+'\n' +
+'▽推しPOINT：\n' +
+'{推しポイント}\n' +
+'（例：ボーナスがすごい、プライベートでも仲のいいスタッフの関係性、高時給など）\n' +
+'\n' +
+'\n' +
+'※要注意！※\n' +
+'■レギュラー案件で複数の勤務地を記載する場合\n' +
+'勤務エリア名（施設名や●●支店など）・住所・職種のみです！（特記事項欄に入力します！）\n' +
+'\n' +
+'ただし、indeedで非掲載になる可能性があることをお客さまにお伝えお願いします！\n' +
+'（AIが判断するので必ず掲載されると断言できない）\n' +
+'\n' +
+'■限定表記\n' +
+'シニア歓迎、3号のイなどはFJでは落ちる可能性があるため、参考原稿にあったとしても削除します。\n' +
+'もしそれでも記載して掲載したい場合は教えてください。\n' +
+'→サポートへ　他媒体に記載があった場合、納品の際に営業さんに報告\n' +
+'　　　　　　　　　リスクありでも掲載したい場合はFJにメール報告（スプレッドにも記載）\n' +
+'\n' +
+'----------------------------------------------------------------------------\n' +
+'\n' +
+'＜参考原稿があれば、記載不要！ただし変更点がある場合は、その変更点だけ書いてください。＞\n' +
+'\n' +
+'◇※待遇（↓いらないものを削除してください。）\n' +
+'交通費支給 / 日払い可 / 週払い可 / 未経験者歓迎 / 社会保険あり / 長期 / 短期\n' +
+'/ 土日休み / 週１～ / 制服貸与 / 高校生可 / 扶養控除内考慮 / 食事付 / 深夜勤\n' +
+'務 / 寮完備 / 車通勤可 / 福利厚生\n' +
+'◇※就業場所　{就業場所}（会社住所と違う場合は記入）\n' +
+'◇※勤務地までのアクセス　{アクセス}\n' +
+'◇※雇用形態（↓いらないの消してください。３つまで選べます）\n' +
+'正社員/アルバイト/パート/契約社員/嘱託社員/派遣社員/職業紹介/職員/業務委託\n' +
+'◇※勤務時間　{勤務時間}\n' +
+'◇※給与　[[給与種別|時給/日給/週給/月給/年収]]　{給与}\n' +
+'◇昇給・賞与　　昇給 年{昇給回数}回、賞与 年{賞与回数}回（←0であれば表示されません。）\n' +
+'◇年間休日 {年間休日} 日（←0であれば表示されません。）\n' +
+'◇※仕事内容 {仕事内容}\n' +
+'◇※応募資格/求める人材　{応募資格}\n' +
+'◇※職場の雰囲気　{職場の雰囲気}\n' +
+'\n' +
+'\n' +
+'\n' +
+'\n' +
+'お願いします。\n' +
+SIGNATURE;
+
+  var DODA_HOJIN_TMPL =
+'【doda法人登録】\n' +
+'各位\n' +
+'\n' +
+'■申請内容\n' +
+'[[申請内容|法人登録(法人審査も含む)/コネクト窓口登録/法人登録＋コネクト窓口登録の両方]]\n' +
+'※該当するものを選択してください、両方を一気に申請も可能　※件名も同様\n' +
+'※実績紹介は終わってますか？\n' +
+'\n' +
+'\n' +
+'■法人登録の場合　※以下全て記入をお願い致します。\n' +
+'・社名：{社名}\n' +
+'・社名カタカナ：{社名カタカナ}\n' +
+'・法人住所（登記簿住所）：{法人住所}\n' +
+'・法人電話番号：{法人電話番号}\n' +
+'・会社HP：{会社HP}\n' +
+'・事業内容：{事業内容}\n' +
+'・募集職種：{募集職種}\n' +
+'\n' +
+'\n' +
+'■コネクト窓口登録　※登録完了するとお客様へメールが届くため、受注顧客のみ\n' +
+'エビデンスメール添付\n' +
+'\n' +
+'※窓口エビデンスメールの詳細はこちら\n' +
+'https://app.box.com/folder/282940590366?s=b63lcuek30pejjem838wraz3jjyyp28j\n' +
+'\n' +
+'※メールアドレスのドメインが企業のものでない場合（GmailやYahooアドレスなど）、証拠提出が必要です。\n' +
+'エビデンスとして、1往復以上のメールを用意してください。社名、担当者様のフルネーム必須。\n' +
+'\n' +
+'＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'\n' +
+'※流れ※\n' +
+'コネクト窓口登録の承認がおりましたら穴吹より報告 → 受注登録のフローへお進みください。\n' +
+'値引き申請が必要な場合は受注登録依頼の前に必ずお願い致します。\n' +
+'\n' +
+'法人登録、審査(営業審査の場合)は1日あれば審査がおります。\n' +
+'コネクト窓口登録は承認がおりるまで中1営業日ほどいただきます。\n' +
+'イレギュラーで急ぎの場合は渉外担当さんへ相談\n' +
+'\n' +
+'＜流れ＞\n' +
+'法人登録＆法人審査（1営業日） → コネクト窓口登録（中1営業日） → 受注登録\n' +
+'\n' +
+'＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝\n' +
+'\n' +
+'以上です、\n' +
+'どうぞ宜しくお願い致します。\n' +
+SIGNATURE;
+
+  var DODA_EVIDENCE_TMPL =
+'【dodaエビデンスメール】\n' +
+'※本フォーマットを件名・本文それぞれメールにテキスト形式で貼り付け、\n' +
+'企業様に送信後、企業様からご返信のあったメールを P-site 申請時に添付をお願いいたします。\n' +
+'【提供する項目】に記載いただいた担当者様名と、ご返信いただく担当者様は同一であることが必須。\n' +
+'※Word そのままの添付・回収はお受付不可となります。\n' +
+'\n' +
+'＞件名：\n' +
+'【ご確認・返信依頼】パーソルキャリア株式会社（doda）への採用担当者様情報の提供とご掲載に向けたアカウント登録等\n' +
+'\n' +
+'＞本文：\n' +
+'{企業名}\n' +
+'{事業部名}\n' +
+'{宛名担当者名}様\n' +
+'\n' +
+'お世話になっております。\n' +
+'クラウドキャリア株式会社の{差出人氏名}でございます。\n' +
+'先日ご提案を差し上げました、求人広告サイト doda のご掲載にあたり、\n' +
+'運営会社であるパーソルキャリア株式会社へ申込手続と、専用の応募管理システム(doda CONNECT)へのアカウント登録のために個人情報を提供することについて、同意いただき本メールにご返信ください。\n' +
+'\n' +
+'【提供する項目】\n' +
+'・企業名：{提供企業名}\n' +
+'・氏名：{提供氏名}\n' +
+'・氏名カナ：{提供氏名カナ}\n' +
+'・メールアドレス：{提供メールアドレス}\n' +
+'\n' +
+'※本情報はご発注/ご掲載確定前段階においては、既存登録情報の有無確認にのみ活用いたします。\n' +
+'※パーソルキャリア株式会社では「個人情報の取り扱いについて」に則り個人情報を取り扱います。\n' +
+'※暗号化等によって秘匿化したウェブシステム経由にて提供します。\n' +
+'また、下記を弊社よりご説明をいたしましたこと、ご理解いただいているものであることにつきまして、\n' +
+'同様に本メールへのご返信をもって完了確認とさせていただきます。ご確認の程、よろしくお願い致します。\n' +
+'・doda 求人情報サービス規約\n' +
+'・doda CONNECT に関する規約\n' +
+'以上';
+
+  var DEFAULT_MEDIA = [
+    { name: 'doda', template: DODA_TMPL },
+    { name: 'doda法人登録', template: DODA_HOJIN_TMPL },
+    { name: 'dodaエビデンスメール', template: DODA_EVIDENCE_TMPL },
+    { name: 'dodaダイレクト', template: DODA_DIRECT_TMPL },
+    { name: 'dodaダイレクトセット', template: DODA_SET_TMPL },
+    { name: 'indeed', template: INDEED_TMPL },
+    { name: 'FREEJOB', template: FREEJOB_TMPL },
+    { name: 'エン転職', template: EN_TENSHOKU_TMPL },
+    { name: 'マイナビ転職', template: MYNAVI_TMPL }
+  ];
+
+  function load(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      state.media = raw ? JSON.parse(raw) : [];
+    }catch(e){ state.media = []; }
+    if(state.media.length === 0){
+      state.media = DEFAULT_MEDIA.map(function(m){
+        return { id: uid(), name: m.name, template: m.template };
+      });
+      save();
+    } else {
+      // 既存データで、未設定のデフォルト媒体に用意済みテンプレートを補完
+      var changed = false;
+      DEFAULT_MEDIA.forEach(function(def){
+        if(!def.template) return;
+        var found = state.media.find(function(m){ return m.name === def.name; });
+        if(found && (!found.template || !found.template.trim())){
+          found.template = def.template;
+          changed = true;
+        }
+      });
+      // 廃止した媒体は、テンプレート未入力なら自動削除
+      var removeNames = ['エン転職ダイレクト', '@TYPE'];
+      var before = state.media.length;
+      state.media = state.media.filter(function(m){
+        if(removeNames.indexOf(m.name) !== -1 && (!m.template || !m.template.trim())){
+          return false;
+        }
+        return true;
+      });
+      if(state.media.length !== before) changed = true;
+      // 既存データに無い新規デフォルト媒体を、DEFAULT_MEDIAの並び順で挿入
+      DEFAULT_MEDIA.forEach(function(def, idx){
+        var exists = state.media.find(function(m){ return m.name === def.name; });
+        if(!exists){
+          var newItem = { id: uid(), name: def.name, template: def.template };
+          // 直前のデフォルト媒体の位置の後ろに挿入
+          var insertAt = state.media.length;
+          if(idx > 0){
+            var prevName = DEFAULT_MEDIA[idx-1].name;
+            var prevIdx = state.media.findIndex(function(m){ return m.name === prevName; });
+            if(prevIdx !== -1) insertAt = prevIdx + 1;
+          } else {
+            insertAt = 0;
+          }
+          state.media.splice(insertAt, 0, newItem);
+          changed = true;
+        }
+      });
+      if(changed) save();
+    }
+  }
+  function save(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.media));
+  }
+  function uid(){ return 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,7); }
+
+  function extractPlaceholders(tmpl){
+    var re = /\{([^{}]+)\}/g, out = [], seen = {}, m;
+    while((m = re.exec(tmpl))){
+      var name = m[1].trim();
+      if(name && !seen[name]){ seen[name] = true; out.push(name); }
+    }
+    return out;
+  }
+
+  // 選択肢フィールド [[ラベル|選択肢1/選択肢2/...]] を抽出
+  function extractSelects(tmpl){
+    var re = /\[\[([^\]|]+)\|([^\]]+)\]\]/g, out = [], seen = {}, m;
+    while((m = re.exec(tmpl))){
+      var label = m[1].trim();
+      var opts = m[2].split('/').map(function(s){ return s.trim(); }).filter(Boolean);
+      if(label && !seen[label]){ seen[label] = true; out.push({ label: label, options: opts }); }
+    }
+    return out;
+  }
+
+  function isDateField(name){ return /^(受注日|契約日|申込日|発注日)$/.test(name); }
+  function isAmountField(name){ return /金額|単価|報酬|料金|費用/.test(name); }
+  function isLongField(name){ return /内容|備考|詳細|メッセージ|条件|要件|住所|募集職種|背景|ポイント|ターゲット|画像|他媒体|資格|雰囲気|アドバンス原稿|就業場所|アクセス|メモ|仕事/.test(name); }
+
+  function formatDate(iso){
+    if(!iso) return '';
+    var parts = iso.split('-');
+    if(parts.length !== 3) return iso;
+    return parts[0] + '年' + parseInt(parts[1],10) + '月' + parseInt(parts[2],10) + '日';
+  }
+  function formatAmount(val){
+    var n = val.replace(/[^0-9.]/g,'');
+    if(n === '') return val;
+    var num = Number(n);
+    if(isNaN(num)) return val;
+    return num.toLocaleString('ja-JP');
+  }
+
+  function toast(msg){
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+
+  function copyText(text){
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(function(){ toast('コピーしました'); })
+        .catch(function(){ fallbackCopy(text); });
+    } else {
+      fallbackCopy(text);
+    }
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    try{ document.execCommand('copy'); toast('コピーしました'); }catch(e){ toast('コピーに失敗しました'); }
+    document.body.removeChild(ta);
+  }
+
+  function getActive(){
+    return state.media.find(function(m){ return m.id === state.activeId; });
+  }
+
+  function renderSidebar(){
+    var list = document.getElementById('mediaList');
+    var mobileSelect = document.getElementById('mediaSelectMobile');
+    list.innerHTML = '';
+    mobileSelect.innerHTML = '<option value="">媒体を選択...</option>';
+    state.media.forEach(function(m){
+      var item = document.createElement('div');
+      item.className = 'media-item' + (m.id === state.activeId ? ' active' : '');
+      item.setAttribute('data-id', m.id);
+      var isEmpty = !m.template || !m.template.trim();
+      item.innerHTML =
+        '<span class="drag-handle" title="ドラッグで並べ替え">⠿</span>' +
+        '<span class="name"></span>' +
+        (isEmpty ? '<span class="ptag" style="font-size:10px;">未設定</span>' : '');
+      item.querySelector('.name').textContent = m.name || '(無題)';
+
+      item.addEventListener('click', function(e){
+        // ドラッグハンドルのクリックでは選択しない
+        if(e.target.classList.contains('drag-handle')) return;
+        state.activeId = m.id;
+        state.mode = m.template && m.template.trim() ? 'fill' : 'edit';
+        renderAll();
+      });
+
+      // ドラッグはハンドルからのみ開始
+      var handle = item.querySelector('.drag-handle');
+      handle.addEventListener('mousedown', function(){ item.setAttribute('draggable', 'true'); });
+      handle.addEventListener('touchstart', function(){ item.setAttribute('draggable', 'true'); }, {passive:true});
+      item.addEventListener('dragend', function(){ item.removeAttribute('draggable'); });
+
+      item.addEventListener('dragstart', function(e){
+        dragState.id = m.id;
+        item.classList.add('dragging');
+        if(e.dataTransfer){ e.dataTransfer.effectAllowed = 'move'; }
+      });
+      item.addEventListener('dragover', function(e){
+        e.preventDefault();
+        if(e.dataTransfer){ e.dataTransfer.dropEffect = 'move'; }
+        list.querySelectorAll('.media-item').forEach(function(el){ el.classList.remove('drag-over'); });
+        item.classList.add('drag-over');
+      });
+      item.addEventListener('dragleave', function(){ item.classList.remove('drag-over'); });
+      item.addEventListener('drop', function(e){
+        e.preventDefault();
+        item.classList.remove('drag-over');
+        reorderMedia(dragState.id, m.id);
+      });
+
+      list.appendChild(item);
+
+      var opt = document.createElement('option');
+      opt.value = m.id; opt.textContent = m.name || '(無題)';
+      if(m.id === state.activeId) opt.selected = true;
+      mobileSelect.appendChild(opt);
+    });
+  }
+
+  var dragState = { id: null };
+
+  function reorderMedia(fromId, toId){
+    if(!fromId || fromId === toId) return;
+    var fromIdx = state.media.findIndex(function(m){ return m.id === fromId; });
+    var toIdx = state.media.findIndex(function(m){ return m.id === toId; });
+    if(fromIdx === -1 || toIdx === -1) return;
+    var moved = state.media.splice(fromIdx, 1)[0];
+    // 削除後のインデックスを再計算
+    toIdx = state.media.findIndex(function(m){ return m.id === toId; });
+    state.media.splice(toIdx, 0, moved);
+    save();
+    dragState.id = null;
+    renderSidebar();
+  }
+
+  function renderContent(){
+    var content = document.getElementById('content');
+    var active = getActive();
+
+    // 既定で固定コピーバーを隠す(fillパネルでのみ表示)
+    var copyBar = document.getElementById('copyBar');
+    if(copyBar) copyBar.style.display = 'none';
+    document.querySelector('.app').classList.remove('has-copy-bar');
+
+    if(state.mode === 'edit'){
+      renderEditPanel(content, active);
+      return;
+    }
+
+    if(!active){
+      content.innerHTML = '<div class="empty-state">左の「＋ 媒体を追加」から、媒体ごとのメールテンプレートを登録してください。</div>';
+      return;
+    }
+    renderFillPanel(content, active);
+  }
+
+  function renderEditPanel(content, media){
+    var isNew = !media;
+    var name = isNew ? '' : media.name;
+    var tmpl = isNew ? '' : media.template;
+
+    content.innerHTML =
+      '<div class="panel-title">' + (isNew ? '媒体を追加' : '媒体を編集') + '</div>' +
+      '<div class="panel-sub">プレースホルダーは <code>{会社名}</code> のように波括弧で囲んで書いてください。入力フォームが自動生成されます。</div>' +
+      '<label>媒体名</label>' +
+      '<input type="text" id="editName" placeholder="例: マイナビ転職">' +
+      '<label>メールテンプレート本文</label>' +
+      '<textarea id="editTmpl" class="tmpl-textarea" placeholder="例:&#10;{会社名} 御中&#10;&#10;下記の通り受注のご連絡をいたします。&#10;&#10;受注金額: {受注金額}円&#10;受注日: {受注日}&#10;担当者: {担当者名}&#10;&#10;何卒よろしくお願いいたします。"></textarea>' +
+      '<div class="hint">検出中のプレースホルダー:</div>' +
+      '<div class="placeholder-tags" id="placeholderPreview"></div>' +
+      '<div class="row">' +
+        '<button class="btn" id="cancelEdit">キャンセル</button>' +
+        '<button class="btn btn-primary" id="saveEdit">保存する</button>' +
+      '</div>' +
+      (isNew ? '' : '<div class="row"><button class="btn btn-danger" id="deleteMedia" style="flex:1;">この媒体を削除</button></div>');
+
+    var nameEl = document.getElementById('editName');
+    var tmplEl = document.getElementById('editTmpl');
+    nameEl.value = name;
+    tmplEl.value = tmpl;
+
+    function updatePreview(){
+      var ph = extractPlaceholders(tmplEl.value);
+      var box = document.getElementById('placeholderPreview');
+      box.innerHTML = '';
+      if(ph.length === 0){
+        box.innerHTML = '<span class="hint" style="margin:0;">まだ検出されていません</span>';
+      }
+      ph.forEach(function(p){
+        var tag = document.createElement('span');
+        tag.className = 'ptag';
+        tag.textContent = p;
+        box.appendChild(tag);
+      });
+    }
+    tmplEl.addEventListener('input', updatePreview);
+    updatePreview();
+
+    document.getElementById('cancelEdit').addEventListener('click', function(){
+      state.mode = 'fill';
+      renderAll();
+    });
+
+    document.getElementById('saveEdit').addEventListener('click', function(){
+      var nm = nameEl.value.trim();
+      var tm = tmplEl.value;
+      if(!nm){ toast('媒体名を入力してください'); nameEl.focus(); return; }
+      if(!tm.trim()){ toast('テンプレート本文を入力してください'); tmplEl.focus(); return; }
+
+      if(isNew){
+        var newMedia = { id: uid(), name: nm, template: tm };
+        state.media.push(newMedia);
+        state.activeId = newMedia.id;
+      } else {
+        media.name = nm;
+        media.template = tm;
+      }
+      save();
+      state.mode = 'fill';
+      toast('保存しました');
+      renderAll();
+    });
+
+    if(!isNew){
+      document.getElementById('deleteMedia').addEventListener('click', function(){
+        state.pendingDeleteId = media.id;
+        document.getElementById('deleteModal').classList.add('show');
+      });
+    }
+  }
+
+  function renderFillPanel(content, media){
+    var placeholders = extractPlaceholders(media.template);
+    var selects = extractSelects(media.template);
+    if(!media.required) media.required = [];
+    function isReq(name){ return media.required.indexOf(name) !== -1; }
+
+    var html =
+      '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">' +
+        '<div>' +
+          '<div class="panel-title">' + escapeHtml(media.name) + '</div>' +
+          '<div class="panel-sub">左に入力すると、右のメール文面へ自動反映されます</div>' +
+        '</div>' +
+        '<button class="btn btn-sm" id="editThisBtn">テンプレートを編集</button>' +
+      '</div>';
+
+    html += '<div class="fill-panes">';
+
+    // 左ペイン: 記入項目
+    html += '<div class="pane"><div class="pane-head">記入項目</div>';
+    if(placeholders.length === 0 && selects.length === 0){
+      html += '<div class="hint">このテンプレートにはプレースホルダーがありません。「テンプレートを編集」で <code>{項目名}</code> を追加してください。</div>';
+    }
+
+    // ラベル(必須トグル付き)を生成するヘルパー
+    function labelHtml(name, forId){
+      var on = isReq(name);
+      return '<div class="field-label">' +
+        '<label for="' + forId + '" style="margin:0;">' + escapeHtml(name) +
+          (on ? ' <span class="req-badge">*</span>' : '') + '</label>' +
+        '<span class="req-toggle' + (on ? ' on' : '') + '" data-req="' + escapeHtml(name) + '">' +
+          (on ? '必須' : '任意') + '</span>' +
+      '</div>';
+    }
+
+    // 選択肢フィールド(プルダウン)を先に表示
+    selects.forEach(function(s, i){
+      var selId = 'select_' + i;
+      html += labelHtml(s.label, selId);
+      html += '<select id="' + selId + '" data-label="' + escapeHtml(s.label) + '" data-name="' + escapeHtml(s.label) + '">';
+      html += '<option value="">（選択してください）</option>';
+      s.options.forEach(function(opt){
+        html += '<option value="' + escapeHtml(opt) + '">' + escapeHtml(opt) + '</option>';
+      });
+      html += '</select>';
+    });
+
+    placeholders.forEach(function(p, i){
+      var inputId = 'field_' + i;
+      html += labelHtml(p, inputId);
+      if(isLongField(p)){
+        html += '<textarea id="' + inputId + '" data-field="' + escapeHtml(p) + '" data-name="' + escapeHtml(p) + '"></textarea>';
+      } else if(isDateField(p)){
+        html += '<input type="date" id="' + inputId + '" data-field="' + escapeHtml(p) + '" data-name="' + escapeHtml(p) + '">';
+      } else {
+        html += '<input type="text" id="' + inputId + '" data-field="' + escapeHtml(p) + '" data-name="' + escapeHtml(p) + '">';
+      }
+    });
+    if(placeholders.length > 0 || selects.length > 0){
+      html += '<div class="row"><button class="btn" id="clearFieldsBtn" style="flex:1;">クリア</button></div>';
+    }
+    html += '</div>';
+
+    // 右ペイン: メール文面
+    html += '<div class="pane"><div class="pane-head">メール文面</div>' +
+      '<div class="pane-right">' +
+        '<div class="output-box mail" id="outputBox"></div>' +
+      '</div>' +
+    '</div>';
+
+    html += '</div>'; // .fill-panes
+
+    content.innerHTML = html;
+
+    document.getElementById('editThisBtn').addEventListener('click', function(){
+      state.mode = 'edit';
+      renderAll();
+    });
+
+    function escapeReg(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+
+    function buildText(keepEmpty){
+      var text = media.template;
+
+      // 選択肢フィールドを選んだ値に置換(未選択は空欄)
+      selects.forEach(function(s, i){
+        var el = document.getElementById('select_' + i);
+        var val = el ? el.value : '';
+        // [[ラベル|選択肢...]] を丸ごと置換
+        var re = new RegExp('\\[\\[' + escapeReg(s.label) + '\\|[^\\]]+\\]\\]', 'g');
+        text = text.replace(re, val);
+      });
+
+      // 通常プレースホルダー
+      placeholders.forEach(function(p, i){
+        var el = document.getElementById('field_' + i);
+        var val = el ? el.value : '';
+        if(keepEmpty && (val === '' || val == null)){
+          return;
+        }
+        if(isDateField(p) && el && el.type === 'date'){
+          val = formatDate(val);
+        } else if(isAmountField(p) && val){
+          val = formatAmount(val);
+        }
+        var re = new RegExp('\\{' + escapeReg(p) + '\\}', 'g');
+        text = text.replace(re, val);
+      });
+      return text;
+    }
+
+    function updatePreview(){
+      document.getElementById('outputBox').textContent = buildText(false);
+    }
+
+    // 必須かつ未入力の項目に赤枠を付け外し
+    function refreshRequired(){
+      var all = content.querySelectorAll('[data-name]');
+      all.forEach(function(el){
+        var name = el.getAttribute('data-name');
+        if(isReq(name) && (!el.value || el.value.trim() === '')){
+          el.classList.add('required-empty');
+        } else {
+          el.classList.remove('required-empty');
+        }
+      });
+    }
+
+    placeholders.forEach(function(p, i){
+      var el = document.getElementById('field_' + i);
+      if(el){
+        el.addEventListener('input', function(){ updatePreview(); refreshRequired(); });
+        el.addEventListener('change', function(){ updatePreview(); refreshRequired(); });
+      }
+    });
+    selects.forEach(function(s, i){
+      var el = document.getElementById('select_' + i);
+      if(el) el.addEventListener('change', function(){ updatePreview(); refreshRequired(); });
+    });
+
+    // 必須トグル(任意⇔必須)の切り替え
+    content.querySelectorAll('.req-toggle').forEach(function(tog){
+      tog.addEventListener('click', function(){
+        var name = tog.getAttribute('data-req');
+        var idx = media.required.indexOf(name);
+        if(idx === -1){ media.required.push(name); }
+        else { media.required.splice(idx, 1); }
+        save();
+        // ラベル・トグル表示を更新
+        var on = isReq(name);
+        tog.classList.toggle('on', on);
+        tog.textContent = on ? '必須' : '任意';
+        var badgeLabel = tog.parentNode.querySelector('label');
+        if(badgeLabel){
+          var base = name;
+          badgeLabel.innerHTML = escapeHtml(base) + (on ? ' <span class="req-badge">*</span>' : '');
+        }
+        refreshRequired();
+      });
+    });
+
+    var clearBtn = document.getElementById('clearFieldsBtn');
+    if(clearBtn){
+      clearBtn.addEventListener('click', function(){
+        placeholders.forEach(function(p, i){
+          var el = document.getElementById('field_' + i);
+          if(el) el.value = '';
+        });
+        selects.forEach(function(s, i){
+          var el = document.getElementById('select_' + i);
+          if(el) el.value = '';
+        });
+        updatePreview();
+        refreshRequired();
+      });
+    }
+
+    // 固定コピーバーを表示し、イベントを付け替え(古いリスナーを除去するため複製)
+    var copyBar = document.getElementById('copyBar');
+    copyBar.style.display = 'flex';
+    document.querySelector('.app').classList.add('has-copy-bar');
+
+    var oldCopy = document.getElementById('copyBtn');
+    var newCopy = oldCopy.cloneNode(true);
+    oldCopy.parentNode.replaceChild(newCopy, oldCopy);
+    newCopy.addEventListener('click', function(){ copyText(buildText(false)); });
+
+    updatePreview();
+    refreshRequired();
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function renderAll(){
+    renderSidebar();
+    renderContent();
+  }
+
+  document.getElementById('addMediaBtn').addEventListener('click', function(){
+    state.activeId = null;
+    state.mode = 'edit';
+    renderAll();
+  });
+
+  document.getElementById('mediaSelectMobile').addEventListener('change', function(e){
+    if(e.target.value){
+      state.activeId = e.target.value;
+      var m = state.media.find(function(x){ return x.id === e.target.value; });
+      state.mode = (m && m.template && m.template.trim()) ? 'fill' : 'edit';
+      renderAll();
+    }
+  });
+
+  document.getElementById('cancelDelete').addEventListener('click', function(){
+    state.pendingDeleteId = null;
+    document.getElementById('deleteModal').classList.remove('show');
+  });
+  document.getElementById('confirmDelete').addEventListener('click', function(){
+    state.media = state.media.filter(function(m){ return m.id !== state.pendingDeleteId; });
+    if(state.activeId === state.pendingDeleteId) state.activeId = null;
+    state.pendingDeleteId = null;
+    save();
+    state.mode = 'fill';
+    document.getElementById('deleteModal').classList.remove('show');
+    toast('削除しました');
+    renderAll();
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', function(){
+    var blob = new Blob([JSON.stringify(state.media, null, 2)], {type:'application/json'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'order_lens_backup_' + new Date().toISOString().slice(0,10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('書き出しました');
+  });
+
+  document.getElementById('importBtn').addEventListener('click', function(){
+    document.getElementById('importFile').click();
+  });
+  document.getElementById('importFile').addEventListener('change', function(e){
+    var file = e.target.files[0];
+    if(!file) return;
+    var reader = new FileReader();
+    reader.onload = function(ev){
+      try{
+        var data = JSON.parse(ev.target.result);
+        if(!Array.isArray(data)) throw new Error('invalid');
+        data.forEach(function(m){
+          if(!m.id) m.id = uid();
+        });
+        state.media = data;
+        state.activeId = null;
+        state.mode = 'fill';
+        save();
+        toast('読み込みました');
+        renderAll();
+      }catch(err){
+        toast('読み込みに失敗しました');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  load();
+  renderAll();
+})();
+</script>
+</body>
+</html>
